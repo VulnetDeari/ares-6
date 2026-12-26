@@ -249,6 +249,56 @@ export function createSceneSystem(canvas, store) {
   });
 
   // 1. Collapsed Tunnel Opening / Reinforced Concrete Wall Section (back-left)
+  const solidObstacles = [];
+  const _obbCorner = new THREE.Vector3();
+  const _obbZAxis = new THREE.Vector3();
+  // Derive tight 2D OBB + exact vertical [minY, maxY] directly from the rendered 3D mesh(es)
+  function addMeshObb(obj, name) {
+    obj.updateWorldMatrix(true, true);
+    _obbZAxis.set(0, 0, 1).transformDirection(obj.matrixWorld);
+    const yaw = Math.hypot(_obbZAxis.x, _obbZAxis.z) > 1e-4 ? Math.atan2(_obbZAxis.x, _obbZAxis.z) : 0;
+    const cosR = Math.cos(yaw);
+    const sinR = Math.sin(yaw);
+    let minLx = Infinity, maxLx = -Infinity;
+    let minLz = Infinity, maxLz = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    obj.traverse((m) => {
+      if (!m.isMesh || !m.geometry) return;
+      if (m.geometry.type === 'RingGeometry' || m.geometry.type === 'PlaneGeometry') return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox;
+      for (const cx of [bb.min.x, bb.max.x]) {
+        for (const cy of [bb.min.y, bb.max.y]) {
+          for (const cz of [bb.min.z, bb.max.z]) {
+            _obbCorner.set(cx, cy, cz).applyMatrix4(m.matrixWorld);
+            const lx = _obbCorner.x * cosR - _obbCorner.z * sinR;
+            const lz = _obbCorner.x * sinR + _obbCorner.z * cosR;
+            if (lx < minLx) minLx = lx;
+            if (lx > maxLx) maxLx = lx;
+            if (lz < minLz) minLz = lz;
+            if (lz > maxLz) maxLz = lz;
+            if (_obbCorner.y < minY) minY = _obbCorner.y;
+            if (_obbCorner.y > maxY) maxY = _obbCorner.y;
+          }
+        }
+      }
+    });
+    if (!Number.isFinite(minLx)) return;
+    const midLx = (minLx + maxLx) * 0.5;
+    const midLz = (minLz + maxLz) * 0.5;
+    solidObstacles.push({
+      cx: midLx * cosR + midLz * sinR,
+      cz: -midLx * sinR + midLz * cosR,
+      hx: (maxLx - minLx) * 0.5 + 0.02,
+      hz: (maxLz - minLz) * 0.5 + 0.02,
+      cosR,
+      sinR,
+      minY,
+      maxY,
+      name,
+    });
+  }
+
   const tunnelGroup = new THREE.Group();
   tunnelGroup.name = 'collapsedTunnel';
   tunnelGroup.position.set(-2.3, 0, -3.9);
@@ -282,6 +332,25 @@ export function createSceneSystem(canvas, store) {
   brokenEdge.castShadow = brokenEdge.receiveShadow = true;
 
   tunnelGroup.add(leftWall, rightWall, roofSlab, backDarkness, brokenEdge);
+  addMeshObb(leftWall, 'tunnelLeftWall');
+  addMeshObb(rightWall, 'tunnelRightWall');
+  addMeshObb(brokenEdge, 'tunnelBrokenEdge');
+  // Back closure wall behind tunnel darkness plane
+  {
+    const c = Math.cos(tunnelGroup.rotation.y);
+    const s = Math.sin(tunnelGroup.rotation.y);
+    solidObstacles.push({
+      cx: tunnelGroup.position.x - 0.85 * s,
+      cz: tunnelGroup.position.z - 0.85 * c,
+      hx: 1.3,
+      hz: 0.35,
+      cosR: c,
+      sinR: s,
+      minY: 0,
+      maxY: 2.25,
+      name: 'tunnelBackWall',
+    });
+  }
 
   for (let i = 0; i < 7; i++) {
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.85, 6), rebarMat);
@@ -307,21 +376,24 @@ export function createSceneSystem(canvas, store) {
   beam1.position.set(-2.55, 0.82, -1.9);
   beam1.rotation.set(0.42, 0.52, -0.18);
   envGroup.add(beam1);
+  addMeshObb(beam1, 'beam1');
 
   const beam2 = buildIBeam(2.9, 0.2, 0.15, beamMat);
   beam2.position.set(2.35, 0.12, 1.25);
   beam2.rotation.set(0.02, -0.62, 0.04);
   envGroup.add(beam2);
+  addMeshObb(beam2, 'beam2');
 
   const beam3 = buildIBeam(2.8, 0.22, 0.16, beamMat);
   beam3.position.set(1.55, 0.68, -2.45);
   beam3.rotation.set(-0.32, 0.42, 0.34);
   envGroup.add(beam3);
+  addMeshObb(beam3, 'beam3');
 
   // 3. Broken Concrete Debris Blocks
   const staticDebrisSpecs = [
     { pos: [-2.4, 0.28, 1.8], size: [0.95, 0.56, 0.78], rot: [0.06, 0.42, -0.05] },
-    { pos: [-1.85, 0.16, 2.25], size: [0.55, 0.32, 0.48], rot: [0.02, -0.3, 0.08] },
+    { pos: [-2.1, 0.16, 2.25], size: [0.55, 0.32, 0.48], rot: [0.02, -0.3, 0.08] },
     { pos: [2.6, 0.32, 1.4], size: [1.05, 0.64, 0.82], rot: [-0.04, -0.45, 0.06] },
     { pos: [-2.9, 0.36, -1.9], size: [1.15, 0.72, 0.92], rot: [0.08, 0.25, 0.03] },
     { pos: [1.05, 0.36, -2.15], size: [0.92, 0.72, 0.82], rot: [0.05, 0.55, -0.08] },
@@ -329,21 +401,35 @@ export function createSceneSystem(canvas, store) {
     { pos: [1.55, 0.84, -2.45], size: [1.45, 0.26, 1.05], rot: [0.16, 0.2, -0.22] }, // Shelter roof over survivor target
   ];
 
-  for (const d of staticDebrisSpecs) {
+  for (let i = 0; i < staticDebrisSpecs.length; i++) {
+    const d = staticDebrisSpecs[i];
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...d.size), concreteMat);
     mesh.position.set(...d.pos);
     mesh.rotation.set(...d.rot);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     envGroup.add(mesh);
+    addMeshObb(mesh, `debrisBlock_${i}`);
   }
 
-  // Climbable low concrete obstacle slab (directly ahead for Obstacle Climb Demo)
-  const climbSlab = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.17, 0.95), concreteDarkMat);
-  climbSlab.position.set(0.0, 0.085, 2.65);
-  climbSlab.castShadow = true;
-  climbSlab.receiveShadow = true;
+  // Climbable concrete obstacle slab (wide enough for ARES-6 full hexapod track ±1.36 m)
+  const climbSlab = new THREE.Group();
   climbSlab.name = 'climbObstacleSlab';
+  const slabDeck = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.20, 1.24), concreteDarkMat);
+  slabDeck.position.set(0.0, 0.10, 2.65);
+  slabDeck.castShadow = true;
+  slabDeck.receiveShadow = true;
+  climbSlab.add(slabDeck);
+
+  const rampGeo = new THREE.BoxGeometry(3.1, 0.12, 0.34);
+  for (const [rz, rx] of [[1.91, -0.34], [3.39, 0.34]]) {
+    const ramp = new THREE.Mesh(rampGeo, concreteDarkMat);
+    ramp.position.set(0.0, 0.048, rz);
+    ramp.rotation.x = rx;
+    ramp.castShadow = true;
+    ramp.receiveShadow = true;
+    climbSlab.add(ramp);
+  }
   envGroup.add(climbSlab);
 
   // Grabbable debris chunk (in front of robot arm!)
@@ -529,13 +615,109 @@ export function createSceneSystem(canvas, store) {
   }
 
   function getTerrainHeightAt(x, z) {
-    // Smooth ramp over climbSlab at (0, 2.65), size 1.7 x 0.95, height 0.17
-    if (Math.abs(x) < 0.92 && z > 2.05 && z < 3.25) {
-      const edgeZ = Math.min(z - 2.05, 3.25 - z);
-      const t = Math.min(1, edgeZ / 0.22);
-      return 0.17 * t;
+    // Smooth ramped concrete climbSlab at (0, 2.65), width 3.10 m, deck z in [2.03..3.27], ramps [1.75..3.55]
+    if (Math.abs(x) <= 1.56 && z > 1.75 && z < 3.55) {
+      const edgeZ = Math.min(z - 1.75, 3.55 - z);
+      const t = Math.min(1, edgeZ / 0.28);
+      return 0.20 * t;
     }
     return 0;
+  }
+
+  function resolveHorizontalCollision(nextX, nextZ, radius = 0.92, clampPerimeter = true, testY = null) {
+    let x = nextX;
+    let z = nextZ;
+    let blocked = false;
+    let hitNormalX = 0;
+    let hitNormalZ = 0;
+
+    // 2 passes resolve corner wedges cleanly
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < solidObstacles.length; i++) {
+        const ob = solidObstacles[i];
+        if (testY !== null) {
+          if (testY < ob.minY - 0.12 || testY > ob.maxY + 0.12) continue;
+        } else if (ob.minY > 1.35) {
+          continue;
+        }
+        const dx = x - ob.cx;
+        const dz = z - ob.cz;
+        // Transform into obstacle-local XZ (inverse of rotation.y)
+        const lx = dx * ob.cosR - dz * ob.sinR;
+        const lz = dx * ob.sinR + dz * ob.cosR;
+
+        const clx = Math.max(-ob.hx, Math.min(ob.hx, lx));
+        const clz = Math.max(-ob.hz, Math.min(ob.hz, lz));
+        let sepX = lx - clx;
+        let sepZ = lz - clz;
+        const distSq = sepX * sepX + sepZ * sepZ;
+
+        if (distSq < radius * radius) {
+          blocked = true;
+          let pushLx = 0;
+          let pushLz = 0;
+          if (distSq > 1e-8) {
+            const dist = Math.sqrt(distSq);
+            const pen = radius - dist;
+            pushLx = (sepX / dist) * pen;
+            pushLz = (sepZ / dist) * pen;
+          } else {
+            // Center inside box: push out along shallowest axis
+            const ox = ob.hx - Math.abs(lx);
+            const oz = ob.hz - Math.abs(lz);
+            if (ox < oz) {
+              pushLx = (lx >= 0 ? 1 : -1) * (ox + radius);
+            } else {
+              pushLz = (lz >= 0 ? 1 : -1) * (oz + radius);
+            }
+          }
+          // Rotate push back to world XZ
+          const wx = pushLx * ob.cosR + pushLz * ob.sinR;
+          const wz = -pushLx * ob.sinR + pushLz * ob.cosR;
+          x += wx;
+          z += wz;
+          const wLen = Math.hypot(wx, wz) || 1;
+          hitNormalX += wx / wLen;
+          hitNormalZ += wz / wLen;
+        }
+      }
+
+      // Arena perimeter bound (r <= 4.2 m)
+      if (clampPerimeter) {
+        const r = Math.hypot(x, z);
+        if (r > 4.2) {
+          blocked = true;
+          const scale = 4.2 / r;
+          hitNormalX += -x / r;
+          hitNormalZ += -z / r;
+          x *= scale;
+          z *= scale;
+        }
+      }
+    }
+
+    const nLen = Math.hypot(hitNormalX, hitNormalZ);
+    if (nLen > 1e-4) {
+      hitNormalX /= nLen;
+      hitNormalZ /= nLen;
+    }
+    return { x, z, blocked, hitNormalX, hitNormalZ };
+  }
+
+  function pushGrabbableDebris(robotX, robotZ, minClearance, holdingDebris) {
+    if (holdingDebris || grabbableGroup.parent !== envGroup) return;
+    const dx = grabbableGroup.position.x - robotX;
+    const dz = grabbableGroup.position.z - robotZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist < minClearance && dist > 1e-4) {
+      const targetX = robotX + (dx / dist) * minClearance;
+      const targetZ = robotZ + (dz / dist) * minClearance;
+      const resolved = resolveHorizontalCollision(targetX, targetZ, 0.24, true, 0.13);
+      const ty = getTerrainHeightAt(resolved.x, resolved.z);
+      grabbableGroup.position.set(resolved.x, 0.13 + ty, resolved.z);
+      store.state.environment.debrisBlocks[0].x = resolved.x;
+      store.state.environment.debrisBlocks[0].z = resolved.z;
+    }
   }
 
   function resize(width, height) {
@@ -647,6 +829,8 @@ export function createSceneSystem(canvas, store) {
     resetCamera,
     resetDebris,
     getTerrainHeightAt,
+    resolveHorizontalCollision,
+    pushGrabbableDebris,
     resize,
     update,
   };

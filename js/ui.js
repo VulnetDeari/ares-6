@@ -110,21 +110,25 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
 
   // === SECTION 2: BODY CONTROLS ===
   sliders.bodyHeight.el.addEventListener('input', (e) => {
+    if (!guardActive('Body Height')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.body.targetHeight = v;
     sliders.bodyHeight.out.textContent = sliders.bodyHeight.fmt(v);
   });
   sliders.bodyYaw.el.addEventListener('input', (e) => {
+    if (!guardActive('Body Yaw')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.body.targetYaw = v;
     sliders.bodyYaw.out.textContent = sliders.bodyYaw.fmt(v);
   });
   sliders.bodyPitch.el.addEventListener('input', (e) => {
+    if (!guardActive('Body Pitch')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.body.targetPitch = v;
     sliders.bodyPitch.out.textContent = sliders.bodyPitch.fmt(v);
   });
   sliders.bodyRoll.el.addEventListener('input', (e) => {
+    if (!guardActive('Body Roll')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.body.targetRoll = v;
     sliders.bodyRoll.out.textContent = sliders.bodyRoll.fmt(v);
@@ -161,12 +165,14 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   // === SECTION 3: LOCOMOTION ===
   $('btn-walk-start').addEventListener('click', () => {
     if (!guardActive('Walk Cycle')) return;
+    store.state.locomotion.targetGoal = null;
     store.state.locomotion.mode = 'walk';
     store.log('Alternating tripod walk cycle started', 'ok');
     store.notify('locomotion');
   });
 
   $('btn-walk-stop').addEventListener('click', () => {
+    store.state.locomotion.targetGoal = null;
     store.state.locomotion.mode = 'idle';
     store.state.autonomous = false;
     store.log('Locomotion halted — all feet grounded', 'info');
@@ -175,6 +181,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
 
   $('btn-crawl-forward').addEventListener('click', () => {
     if (!guardActive('Crawl Forward')) return;
+    store.state.locomotion.targetGoal = null;
     store.state.body.targetHeight = 0.36;
     store.state.locomotion.mode = 'crawl';
     store.log('Low-profile forward crawl initiated', 'info');
@@ -183,6 +190,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
 
   $('btn-rotate-place').addEventListener('click', () => {
     if (!guardActive('Rotate In Place')) return;
+    store.state.locomotion.targetGoal = null;
     store.state.locomotion.mode = 'rotate';
     store.log('In-place yaw rotation started', 'info');
     store.notify('locomotion');
@@ -190,6 +198,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
 
   $('btn-obstacle-climb').addEventListener('click', () => {
     if (!guardActive('Obstacle Climb Demo')) return;
+    store.state.locomotion.targetGoal = null;
     store.state.body.targetHeight = 0.84;
     store.state.locomotion.climbProgress = 0;
     store.state.locomotion.mode = 'climb';
@@ -219,18 +228,21 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   }
 
   sliders.legHip.el.addEventListener('input', (e) => {
+    if (!guardActive('Hip Rotation')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.legs[store.state.selectedLeg].hip = v;
     sliders.legHip.out.textContent = sliders.legHip.fmt(v);
   });
 
   sliders.legKnee.el.addEventListener('input', (e) => {
+    if (!guardActive('Knee Bend')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.legs[store.state.selectedLeg].knee = v;
     sliders.legKnee.out.textContent = sliders.legKnee.fmt(v);
   });
 
   sliders.legAnkle.el.addEventListener('input', (e) => {
+    if (!guardActive('Ankle Angle')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.legs[store.state.selectedLeg].ankle = v;
     sliders.legAnkle.out.textContent = sliders.legAnkle.fmt(v);
@@ -245,6 +257,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   });
 
   $('btn-leg-plant').addEventListener('click', () => {
+    if (!guardActive('Plant Foot')) return;
     const id = store.state.selectedLeg;
     store.state.legs[id].lifted = false;
     store.log(`Leg ${id} foot planted`, 'info');
@@ -252,6 +265,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   });
 
   $('btn-leg-reset').addEventListener('click', () => {
+    if (!guardActive('Reset Leg')) return;
     const id = store.state.selectedLeg;
     store.state.legs[id].hip = 0;
     store.state.legs[id].knee = 0;
@@ -263,6 +277,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
 
   // === SECTION 5: ROBOTIC ARM ===
   sliders.armShoulder.el.addEventListener('input', (e) => {
+    if (!guardActive('Arm Shoulder')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.arm.grabSequence = 'idle';
     store.state.arm.targetShoulder = v;
@@ -270,6 +285,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   });
 
   sliders.armElbow.el.addEventListener('input', (e) => {
+    if (!guardActive('Arm Elbow')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.arm.grabSequence = 'idle';
     store.state.arm.targetElbow = v;
@@ -277,6 +293,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   });
 
   sliders.armWrist.el.addEventListener('input', (e) => {
+    if (!guardActive('Arm Wrist')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.arm.grabSequence = 'idle';
     store.state.arm.targetWrist = v;
@@ -299,22 +316,28 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   });
 
   $('btn-grab-debris').addEventListener('click', () => armSystem.startGrabDemo());
-  $('btn-release-debris').addEventListener('click', () => armSystem.releaseDebris());
+  $('btn-release-debris').addEventListener('click', () => {
+    if (!guardActive('Release Debris')) return;
+    armSystem.releaseDebris();
+  });
 
   // === SECTION 6: SENSORS ===
   sliders.headYaw.el.addEventListener('input', (e) => {
+    if (!guardActive('Sensor Head Yaw')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.sensors.targetHeadYaw = v;
     sliders.headYaw.out.textContent = sliders.headYaw.fmt(v);
   });
 
   sliders.headPitch.el.addEventListener('input', (e) => {
+    if (!guardActive('Sensor Head Pitch')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.sensors.targetHeadPitch = v;
     sliders.headPitch.out.textContent = sliders.headPitch.fmt(v);
   });
 
   sliders.mastHeight.el.addEventListener('input', (e) => {
+    if (!guardActive('Camera Mast Height')) { syncUI(store.state); return; }
     const v = parseFloat(e.target.value);
     store.state.sensors.targetMastHeight = v;
     sliders.mastHeight.out.textContent = sliders.mastHeight.fmt(v);
@@ -381,6 +404,7 @@ export function createUIController(store, { sceneSystem, armSystem, sensorsSyste
   // === QUICK DEMO TOP-BAR TRIGGERS (5 WOW MOMENTS) ===
   $('quick-walk').addEventListener('click', () => {
     if (!guardActive('Tripod Walk')) return;
+    store.state.locomotion.targetGoal = null;
     if (store.state.locomotion.mode === 'walk') {
       store.state.locomotion.mode = 'idle';
       store.log('Tripod walk paused', 'info');

@@ -13,7 +13,7 @@ const viewportWrap = document.getElementById('viewport-wrap');
 const canvas = document.getElementById('viewport-canvas');
 
 const sceneSystem = createSceneSystem(canvas, store);
-const robot = createRobotChassis(sceneSystem.scene);
+const robot = createRobotChassis(sceneSystem.scene, sceneSystem);
 const legsSystem = createLegsSystem(robot, sceneSystem);
 const armSystem = createArmSystem(robot, sceneSystem, store);
 const sensorsSystem = createSensorsSystem(robot, sceneSystem, store);

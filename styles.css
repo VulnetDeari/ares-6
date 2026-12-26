@@ -9,7 +9,7 @@
   --border-strong: #2d3f59;
   --text-primary: #e8eef7;
   --text-secondary: #a2b2c8;
-  --text-muted: #7688a1;
+  --text-muted: #8da0bc;
   --accent-yellow: #f5b700;
   --accent-yellow-dim: rgba(245, 183, 0, 0.16);
   --accent-cyan: #00d8f5;
@@ -168,6 +168,13 @@ body {
   border-radius: 50%;
   background: var(--status-ok);
   box-shadow: 0 0 8px var(--status-ok);
+  flex-shrink: 0;
+}
+
+#mode-badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mode-badge.is-warn {
@@ -1231,6 +1238,7 @@ input[type="range"] {
 
   .quick-demo-bar,
   .brand-sub,
+  .hud-hint,
   #btn-reset-camera,
   .bottom-timeline,
   .bottom-stats {
@@ -1277,14 +1285,21 @@ input[type="range"] {
   }
 
   .drone-pip-frame {
-    width: 168px;
-    height: 112px;
+    width: 176px;
+    height: 114px;
     right: 8px;
     bottom: 8px;
   }
 
+  .drone-pip-frame .pip-header,
+  .drone-pip-frame .pip-footer {
+    font-size: 8.5px;
+    padding: 3px 5px;
+    white-space: nowrap;
+  }
+
   .fault-banner {
-    top: 48px;
+    top: 44px;
     left: 8px;
     right: 8px;
     flex-direction: column;
@@ -1294,9 +1309,8 @@ input[type="range"] {
   .mode-badge {
     padding: 3px 6px;
     font-size: 10px;
-    max-width: 108px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    max-width: 126px;
+    min-width: 0;
   }
 }
 

@@ -198,10 +198,10 @@ export function createTelemetrySystem(store) {
     ctx.arc(dx, dy, 3.6, 0, Math.PI * 2);
     ctx.fill();
 
-    // Robot triangle marker
+    // Robot triangle marker (reflects world heading + body yaw)
     ctx.save();
     ctx.translate(rx, ry);
-    ctx.rotate(-state.world.heading);
+    ctx.rotate(-(state.world.heading + state.body.yaw * (Math.PI / 180)));
     ctx.fillStyle = state.mission.faultActive ? '#ef4444' : '#f5b700';
     ctx.beginPath();
     ctx.moveTo(0, -8);

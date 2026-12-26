@@ -51,6 +51,7 @@ export function createInitialState() {
       stepHeight: 55,
       phase: 0,
       climbProgress: 0,
+      targetGoal: null,
     },
 
     // Individual Leg Control (Sec 4)
@@ -131,7 +132,7 @@ export function createInitialState() {
       cpuLoad: 28,
       signalStrength: 94,
       damageLevel: 0,
-      distanceToTarget: 3.7,
+      distanceToTarget: 2.73,
       obstacleDensity: 42,
     },
 

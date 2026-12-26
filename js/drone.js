@@ -8,7 +8,7 @@ export function createDroneSystem(robot, sceneSystem, store) {
   const droneDock = new THREE.Group();
   droneDock.name = 'droneDock';
   robotRoot.add(droneDock);
-  attachToBodyMount(droneDock, new THREE.Vector3(0.06, 0.165, -0.14));
+  attachToBodyMount(droneDock, new THREE.Vector3(0.10, 0.17, -0.02));
   registerDebugHelper(droneDock, 0.22);
 
   const dockPad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.46), materials.dronePad);
@@ -27,6 +27,7 @@ export function createDroneSystem(robot, sceneSystem, store) {
   // === SCOUT DRONE (added to scene so it orbits freely in world space) ===
   const scoutDrone = new THREE.Group();
   scoutDrone.name = 'scoutDrone';
+  scoutDrone.rotation.order = 'YXZ';
   scene.add(scoutDrone);
 
   const core = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.065, 0.22), materials.armorDark);
@@ -166,7 +167,8 @@ export function createDroneSystem(robot, sceneSystem, store) {
       d.state = 'recalling';
     }
 
-    const cruiseAlt = 1.62;
+    const cruiseAlt = 2.15;
+    const facing = state.world.heading + state.body.yaw * (Math.PI / 180);
 
     if (d.state === 'docked') {
       scoutDrone.position.copy(_dockWorld);
@@ -179,14 +181,14 @@ export function createDroneSystem(robot, sceneSystem, store) {
       launchProgress = Math.min(1, launchProgress + dt * 0.75);
       const ease = 1 - Math.pow(1 - launchProgress, 3);
       scoutDrone.position.set(_dockWorld.x, _dockWorld.y + 0.055 + ease * cruiseAlt, _dockWorld.z);
-      scoutDrone.rotation.set(0, state.world.heading, 0);
+      scoutDrone.rotation.set(0, facing, 0);
       d.altitude = Math.max(0, scoutDrone.position.y - _dockWorld.y);
       state.timeline.label = 'DRONE LAUNCH';
       state.timeline.progress = Math.round(launchProgress * 100);
       if (launchProgress >= 1) {
         d.state = 'hovering';
         hoverTimer = 0;
-        d.orbitAngle = state.world.heading + 0.3;
+        d.orbitAngle = facing + 0.3;
         store.log('Scout drone hovering — entering orbit', 'info');
         store.notify('drone');
       }
@@ -213,30 +215,38 @@ export function createDroneSystem(robot, sceneSystem, store) {
       d.orbitAngle += dt * 0.78;
       _targetPos.set(
         state.world.x + Math.cos(d.orbitAngle) * d.orbitRadius,
-        _dockWorld.y + cruiseAlt + Math.sin(elapsed * 2.5) * 0.14,
+        _dockWorld.y + cruiseAlt + Math.sin(elapsed * 2.5) * 0.12,
         state.world.z + Math.sin(d.orbitAngle) * d.orbitRadius
       );
       scoutDrone.position.lerp(_targetPos, Math.min(1, dt * 3.8));
-      // Face tangent & tilt subtly into turn
+      // YXZ order: yaw around world Y first, then local nose-down pitch & inward turn bank
       const moveX = scoutDrone.position.x - _prevPos.x;
       const moveZ = scoutDrone.position.z - _prevPos.z;
       const yaw = Math.atan2(moveX, moveZ);
-      scoutDrone.rotation.set(0.14, yaw, -0.10);
+      scoutDrone.rotation.set(0.14, yaw, 0.10);
       d.altitude = Math.max(0, scoutDrone.position.y - _dockWorld.y);
     } else if (d.state === 'recalling') {
       rotorSpeed = 32;
       _targetPos.set(_dockWorld.x, _dockWorld.y + 0.055, _dockWorld.z);
-      // First fly horizontally over dock, then descend cleanly
+      // Track moving dock reliably at constant speed (> max robot walk speed) so docking succeeds while walking
       const horizErr = Math.hypot(scoutDrone.position.x - _dockWorld.x, scoutDrone.position.z - _dockWorld.z);
       if (horizErr > 0.25) {
-        _targetPos.y = Math.max(_dockWorld.y + 1.4, scoutDrone.position.y);
-        scoutDrone.position.lerp(_targetPos, Math.min(1, dt * 3.4));
-      } else {
-        scoutDrone.position.lerp(_targetPos, Math.min(1, dt * 4.2));
+        _targetPos.y = Math.max(_dockWorld.y + 1.5, scoutDrone.position.y);
       }
-      scoutDrone.rotation.set(0, state.world.heading, 0);
+      const dist = scoutDrone.position.distanceTo(_targetPos);
+      const step = Math.min(dist, 3.8 * dt);
+      if (dist > 1e-4) {
+        _prevPos.copy(_targetPos).sub(scoutDrone.position);
+        scoutDrone.position.addScaledVector(_prevPos, step / dist);
+      }
+      scoutDrone.rotation.set(0, facing, 0);
       d.altitude = Math.max(0, scoutDrone.position.y - _dockWorld.y);
-      if (scoutDrone.position.distanceTo(_targetPos) < 0.07) {
+      const dockDist = Math.hypot(
+        scoutDrone.position.x - _dockWorld.x,
+        scoutDrone.position.y - (_dockWorld.y + 0.055),
+        scoutDrone.position.z - _dockWorld.z
+      );
+      if (dockDist < 0.08) {
         d.state = 'docked';
         d.altitude = 0;
         store.log('Scout drone docked and charging', 'ok');
@@ -257,21 +267,29 @@ export function createDroneSystem(robot, sceneSystem, store) {
     d.worldPos.y = scoutDrone.position.y;
     d.worldPos.z = scoutDrone.position.z;
 
-    // Position droneCamera slightly below drone body looking at robot / target area
-    droneCamera.position.set(
-      scoutDrone.position.x,
-      scoutDrone.position.y - 0.08,
-      scoutDrone.position.z
-    );
+    // Position droneCamera cleanly (above deck bow when docked, below gimbal when airborne)
     if (d.state === 'docked') {
-      // Forward deck-mounted scout view while docked
+      droneCamera.position.set(
+        scoutDrone.position.x + Math.sin(facing) * 0.14,
+        scoutDrone.position.y + 0.14,
+        scoutDrone.position.z + Math.cos(facing) * 0.14
+      );
       _lookAt.set(
-        state.world.x + Math.sin(state.world.heading) * 4.0,
-        0.4,
-        state.world.z + Math.cos(state.world.heading) * 4.0
+        state.world.x + Math.sin(facing) * 4.5,
+        0.55,
+        state.world.z + Math.cos(facing) * 4.5
       );
     } else {
-      _lookAt.set(state.world.x, 0.55, state.world.z + 0.35);
+      droneCamera.position.set(
+        scoutDrone.position.x,
+        scoutDrone.position.y - 0.08,
+        scoutDrone.position.z
+      );
+      _lookAt.set(
+        state.world.x + Math.sin(facing) * 0.35,
+        0.55,
+        state.world.z + Math.cos(facing) * 0.35
+      );
     }
     droneCamera.lookAt(_lookAt);
   }

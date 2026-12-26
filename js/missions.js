@@ -93,6 +93,8 @@ export function createMissionSystem(store, { sceneSystem, armSystem, sensorsSyst
   }
 
   function resetSimulation() {
+    rebootTimer = 0;
+    autoTurnTimer = 0;
     armSystem.releaseDebris(true);
     sceneSystem.resetDebris();
     droneSystem.resetToDock();
@@ -118,21 +120,24 @@ export function createMissionSystem(store, { sceneSystem, armSystem, sensorsSyst
       s.body.targetHeight = 0.36;
       s.body.targetPitch = 4;
       s.body.targetRoll = 0;
-      s.body.targetYaw = -12;
+      s.body.targetYaw = 0;
       s.sensors.lidar = true;
       s.sensors.thermal = false;
       s.sensors.searchLight = true;
-      s.sensors.targetHeadYaw = -22;
+      s.sensors.targetHeadYaw = 0;
       s.sensors.targetHeadPitch = -4;
       s.sensors.targetMastHeight = 12;
       s.locomotion.mode = 'crawl';
       s.locomotion.walkSpeed = 48;
       s.locomotion.stepHeight = 38;
+      // Steer ARES-6 smoothly toward the collapsed tunnel entrance pocket and keep goal across avoidance
+      s.locomotion.targetGoal = { x: -0.95, z: -2.15 };
       s.mission.modeLabel = 'TUNNEL INSPECTION';
       s.mission.highlightZone = 'tunnel';
       store.log('Mission: Tunnel Inspection — low crawl & searchlight engaged', 'info');
       store.log('Lidar sweep started', 'info');
     } else if (missionId === 'warehouse') {
+      s.locomotion.targetGoal = null;
       s.body.targetHeight = 0.94;
       s.body.targetPitch = 0;
       s.body.targetRoll = 0;
@@ -150,6 +155,7 @@ export function createMissionSystem(store, { sceneSystem, armSystem, sensorsSyst
       s.mission.highlightZone = 'warehouse';
       store.log('Mission: Collapsed Warehouse — high clearance gait active', 'info');
     } else if (missionId === 'survivor') {
+      s.locomotion.targetGoal = null;
       s.body.targetHeight = 0.72;
       s.body.targetPitch = 0;
       s.body.targetRoll = 0;
@@ -162,6 +168,7 @@ export function createMissionSystem(store, { sceneSystem, armSystem, sensorsSyst
       store.log('Mission: Survivor Search — mast extended, scanning rubble', 'info');
       sensorsSystem.startSurvivorScan();
     } else if (missionId === 'debris') {
+      s.locomotion.targetGoal = null;
       s.body.targetHeight = 0.62;
       s.body.targetPitch = 5;
       s.body.targetRoll = 0;
@@ -175,6 +182,7 @@ export function createMissionSystem(store, { sceneSystem, armSystem, sensorsSyst
       store.log('Mission: Debris Removal — positioning claw actuator', 'info');
       armSystem.startGrabDemo();
     } else if (missionId === 'failure') {
+      s.locomotion.targetGoal = null;
       s.locomotion.mode = 'idle';
       s.arm.grabSequence = 'idle';
       s.sensors.survivorScanActive = false;

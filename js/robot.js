@@ -140,7 +140,7 @@ export function createRobotMaterials() {
   };
 }
 
-export function createRobotChassis(scene) {
+export function createRobotChassis(scene, sceneSystem) {
   const materials = createRobotMaterials();
 
   const robotRoot = new THREE.Group();
@@ -302,17 +302,31 @@ export function createRobotChassis(scene) {
 
   let lastDebugState = false;
   let lastWireframeState = false;
+  let smoothTerrainY = 0;
 
   function updateChassis(dt, elapsed, state) {
     const b = state.body;
 
-    // Smoothly approach target pose (also handles Low/High/Stable/Zero presets smoothly)
+    // Smoothly approach target pose (freeze yaw/pitch/roll when in Emergency Shutdown)
     const rate = Math.min(1, dt * 6.5);
     const desiredHeight = state.shutdown ? 0.28 : b.targetHeight;
     b.height += (desiredHeight - b.height) * rate;
-    b.yaw += (b.targetYaw - b.yaw) * rate;
-    b.pitch += (b.targetPitch - b.pitch) * rate;
-    b.roll += (b.targetRoll - b.roll) * rate;
+    if (!state.shutdown) {
+      // Match Body Yaw speed to idle tripod stepping vs. active walking gait so feet never drag
+      const freqEst = 1.6 + (state.locomotion.walkSpeed / 100) * 4.4;
+      const moveYawCap = Math.min(34, freqEst * 7.0);
+      const isIdle = state.locomotion.mode === 'idle';
+      const maxYawStep = (isIdle ? 300 : moveYawCap) * dt;
+      const yawRate = isIdle ? Math.min(1, dt * 11.5) : rate;
+      const yawDelta = (b.targetYaw - b.yaw) * yawRate;
+      b.yaw += Math.max(-maxYawStep, Math.min(maxYawStep, yawDelta));
+      b.pitch += (b.targetPitch - b.pitch) * rate;
+      b.roll += (b.targetRoll - b.roll) * rate;
+    }
+
+    // Track arena terrain height beneath chassis (e.g., climbSlab)
+    const groundUnderChassis = sceneSystem ? sceneSystem.getTerrainHeightAt(state.world.x, state.world.z) : 0;
+    smoothTerrainY += (groundUnderChassis - smoothTerrainY) * Math.min(1, dt * 8);
 
     // Instability wobble during System Failure Test
     let faultRollOffset = 0;
@@ -335,15 +349,14 @@ export function createRobotChassis(scene) {
     robotRoot.position.set(state.world.x, 0, state.world.z);
     robotRoot.rotation.y = state.world.heading;
 
-    // Apply body local height + yaw/pitch/roll inside robotRoot
+    // Apply body local height + yaw/pitch/roll inside robotRoot with ground-clearance floor
     const deg2rad = Math.PI / 180;
-    body.position.set(0, Math.max(0.24, b.height + faultHeightOffset + walkBob), 0);
-    _bodyEuler.set(
-      b.pitch * deg2rad + faultPitchOffset,
-      b.yaw * deg2rad,
-      b.roll * deg2rad + faultRollOffset,
-      'YXZ'
-    );
+    const pitchRad = b.pitch * deg2rad + faultPitchOffset;
+    const rollRad = b.roll * deg2rad + faultRollOffset;
+    const tiltDrop = 0.12 + 0.94 * Math.abs(Math.sin(pitchRad)) + 0.50 * Math.abs(Math.sin(rollRad));
+    const minBodyY = smoothTerrainY + Math.max(0.24, tiltDrop + 0.03);
+    body.position.set(0, Math.max(minBodyY, smoothTerrainY + b.height + faultHeightOffset + walkBob), 0);
+    _bodyEuler.set(pitchRad, b.yaw * deg2rad, rollRad, 'YXZ');
     _bodyQuat.setFromEuler(_bodyEuler);
     body.quaternion.copy(_bodyQuat);
 

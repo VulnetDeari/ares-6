@@ -73,11 +73,15 @@ export function createSensorsSystem(robot, sceneSystem, store) {
   thermalLens.position.set(0.105, 0.065, 0.149);
   pitchPivot.add(thermalLens);
 
-  // Rotating Lidar puck turret on top of sensor head
+  // Rotating Lidar puck turret on top of sensor head (stabilized level mount so laser fan never slices floor)
+  const lidarLevelMount = new THREE.Group();
+  lidarLevelMount.name = 'lidarLevelMount';
+  lidarLevelMount.position.set(0, 0.20, 0);
+  pitchPivot.add(lidarLevelMount);
+
   const lidarTurret = new THREE.Group();
   lidarTurret.name = 'lidarTurret';
-  lidarTurret.position.set(0, 0.20, 0);
-  pitchPivot.add(lidarTurret);
+  lidarLevelMount.add(lidarTurret);
 
   const lidarBody = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.078, 0.075, 20), materials.armorMid);
   lidarBody.castShadow = true;
@@ -92,28 +96,28 @@ export function createSensorsSystem(robot, sceneSystem, store) {
   const lidarRing = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.026, 20), lidarRingMat);
   lidarTurret.add(lidarRing);
 
-  // Lidar Sweep Visuals (rotating laser wedge + floor pulse ring)
+  // Lidar Sweep Visuals (horizontal laser fan tilted gently above floor + leading beam)
   const lidarSweepGroup = new THREE.Group();
   lidarSweepGroup.name = 'lidarSweepGroup';
   lidarSweepGroup.visible = false;
+  lidarSweepGroup.rotation.x = 0.05;
   lidarTurret.add(lidarSweepGroup);
 
-  const lidarWedgeGeo = new THREE.CylinderGeometry(0.08, 4.4, 0.9, 32, 1, true, 0, Math.PI * 0.42);
+  const lidarWedgeGeo = new THREE.RingGeometry(0.10, 4.4, 28, 1, Math.PI * 0.5 - 0.36, 0.72);
+  lidarWedgeGeo.rotateX(Math.PI / 2);
   const lidarWedgeMat = new THREE.MeshBasicMaterial({
     color: 0x00e5ff,
     transparent: true,
-    opacity: 0.30,
+    opacity: 0.28,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const lidarWedge = new THREE.Mesh(lidarWedgeGeo, lidarWedgeMat);
-  lidarWedge.rotation.x = Math.PI / 2;
-  lidarWedge.position.y = -0.35;
   lidarSweepGroup.add(lidarWedge);
 
   const lidarBeamLine = new THREE.Mesh(
-    new THREE.BoxGeometry(0.022, 0.022, 4.8),
+    new THREE.BoxGeometry(0.024, 0.024, 4.4),
     new THREE.MeshBasicMaterial({
       color: 0x67f3ff,
       transparent: true,
@@ -122,7 +126,7 @@ export function createSensorsSystem(robot, sceneSystem, store) {
       depthWrite: false,
     })
   );
-  lidarBeamLine.position.set(0, -0.05, 2.4);
+  lidarBeamLine.position.set(0, 0, 2.2);
   lidarSweepGroup.add(lidarBeamLine);
 
   // Expanding floor lidar sonar ring attached to robotRoot
@@ -158,7 +162,7 @@ export function createSensorsSystem(robot, sceneSystem, store) {
   const spotLight = new THREE.SpotLight(0xfff6dc, 0, 14, Math.PI * 0.22, 0.48, 1.2);
   spotLight.position.set(-0.14, 0.125, 0.15);
   const spotTarget = new THREE.Object3D();
-  spotTarget.position.set(-0.14, -0.35, 5.0);
+  spotTarget.position.set(-0.14, 0.125, 5.0);
   pitchPivot.add(spotLight);
   pitchPivot.add(spotTarget);
   spotLight.target = spotTarget;
@@ -200,7 +204,7 @@ export function createSensorsSystem(robot, sceneSystem, store) {
   const mast = new THREE.Group();
   mast.name = 'mast';
   robotRoot.add(mast);
-  attachToBodyMount(mast, new THREE.Vector3(-0.22, 0.15, -0.44));
+  attachToBodyMount(mast, new THREE.Vector3(-0.30, 0.15, -0.56));
   registerDebugHelper(mast, 0.24);
 
   const mastBase = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.12, 14), materials.armorDark);
@@ -261,6 +265,7 @@ export function createSensorsSystem(robot, sceneSystem, store) {
 
   let loggedAnomaly = false;
   let sonarPhase = 0;
+  const _parentQuat = new THREE.Quaternion();
 
   function startSurvivorScan() {
     const s = store.state;
@@ -317,11 +322,14 @@ export function createSensorsSystem(robot, sceneSystem, store) {
         sens.survivorScanActive = false;
         sens.survivorProbability = 94;
         sens.targetMarked = true;
-        // Aim head roughly toward target
+        // Aim head toward target accounting for world heading + body yaw (wrapped to [-PI, PI])
         const dx = sceneSystem.targetPos.x - state.world.x;
         const dz = sceneSystem.targetPos.z - state.world.z;
-        const worldAngle = Math.atan2(dx, dz) - state.world.heading;
-        sens.targetHeadYaw = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(worldAngle), -120, 120);
+        const bodyFacing = state.world.heading + state.body.yaw * (Math.PI / 180);
+        let relAngle = Math.atan2(dx, dz) - bodyFacing;
+        while (relAngle > Math.PI) relAngle -= Math.PI * 2;
+        while (relAngle < -Math.PI) relAngle += Math.PI * 2;
+        sens.targetHeadYaw = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(relAngle), -120, 120);
         state.timeline.label = 'IDLE';
         state.timeline.progress = 0;
         store.log('Possible survivor located (94% confidence)', 'ok');
@@ -329,15 +337,21 @@ export function createSensorsSystem(robot, sceneSystem, store) {
       }
     }
 
-    // Smooth head & mast interpolation
-    sens.headYaw += (sens.targetHeadYaw - sens.headYaw) * rate;
-    sens.headPitch += (sens.targetHeadPitch - sens.headPitch) * rate;
+    // Smooth head & mast interpolation (freeze head actuators when in Emergency Shutdown)
+    if (!state.shutdown) {
+      sens.headYaw += (sens.targetHeadYaw - sens.headYaw) * rate;
+      sens.headPitch += (sens.targetHeadPitch - sens.headPitch) * rate;
+    }
     const desiredMast = state.shutdown ? 0 : sens.targetMastHeight;
     sens.mastHeight += (desiredMast - sens.mastHeight) * rate;
 
     const deg2rad = Math.PI / 180;
     yawPivot.rotation.y = sens.headYaw * deg2rad;
-    pitchPivot.rotation.x = sens.headPitch * deg2rad;
+    // Negative headPitch looks DOWN toward rubble/debris; positive looks UP
+    pitchPivot.rotation.x = -sens.headPitch * deg2rad;
+    // Keep rooftop 360-deg Lidar plane world-level regardless of chassis pitch/roll and camera head tilt
+    _parentQuat.copy(robot.bodyQuat).multiply(yawPivot.quaternion).multiply(pitchPivot.quaternion);
+    lidarLevelMount.quaternion.copy(_parentQuat).invert();
 
     // 3-stage telescopic mast extension (0..100% -> up to +1.08 m extra height)
     const ext = sens.mastHeight / 100;
